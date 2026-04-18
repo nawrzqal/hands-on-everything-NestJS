@@ -1,0 +1,192 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum OtpPurpose {
+  REGISTRATION
+  PASSWORD_RESET
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+  SCHEDULED
+}
+
+model User {
+  id        String  @id @default(uuid())
+  email     String  @unique @db.VarChar(255)
+  username  String  @unique @db.VarChar(50)
+  firstName String  @db.VarChar(80)
+  lastName  String  @db.VarChar(80)
+  password  String
+  avatarUrl String?
+  shortBio  String? @db.VarChar(160)
+
+  role           Role    @default(USER)
+  refreshToken   String?
+  sessionVersion Int     @default(0)
+
+  preferredTopics     Topic[]              @relation("UserPreferredTopics")
+  articles            Article[]            @relation("AuthoredArticles")
+  comments            Comment[]
+  likes               ArticleLike[]
+  readingLists        ReadingList[]
+  notInterestedIn     NotInterested[]
+  passwordResetTokens PasswordResetToken[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model OtpCode {
+  id         String     @id @default(uuid())
+  email      String     @db.VarChar(255)
+  codeHash   String
+  purpose    OtpPurpose
+  expiresAt  DateTime
+  attempts   Int        @default(0)
+  isVerified Boolean    @default(false)
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([email, purpose, createdAt])
+  @@map("otp_codes")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jtiHash   String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@map("password_reset_tokens")
+}
+
+model Topic {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  articles  Article[]
+  followers User[]    @relation("UserPreferredTopics")
+
+  @@map("topics")
+}
+
+model Article {
+  id           String        @id @default(uuid())
+  title        String
+  subtitle     String?       @db.VarChar(140)
+  content      String?       @db.Text
+  previewImage String?
+  status       ArticleStatus @default(DRAFT)
+  scheduledAt  DateTime?
+
+  authorId String
+  author   User   @relation("AuthoredArticles", fields: [authorId], references: [id], onDelete: Cascade)
+
+  topics       Topic[]
+  comments     Comment[]
+  likes        ArticleLike[]
+  savedInLists SavedArticle[]
+  ignoredBy    NotInterested[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([authorId])
+  @@index([status])
+  @@map("articles")
+}
+
+model Comment {
+  id      String @id @default(uuid())
+  content String @db.Text
+
+  userId    String
+  articleId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([articleId])
+  @@map("comments")
+}
+
+model ReadingList {
+  id        String  @id @default(uuid())
+  name      String
+  isDefault Boolean @default(false)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  articles SavedArticle[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("reading_lists")
+}
+
+model SavedArticle {
+  listId    String
+  articleId String
+  list      ReadingList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  article   Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@id([listId, articleId])
+  @@index([articleId])
+  @@map("saved_articles")
+}
+
+model ArticleLike {
+  userId    String
+  articleId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@id([userId, articleId])
+  @@index([articleId])
+  @@map("article_likes")
+}
+
+model NotInterested {
+  userId    String
+  articleId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@id([userId, articleId])
+  @@index([userId])
+  @@map("not_interested")
+}
