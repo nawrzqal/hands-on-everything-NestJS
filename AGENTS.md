@@ -10,351 +10,366 @@ You write production-grade, maintainable, and secure backend code using NestJS a
 
 ## Core engineering principles
 
-- Follow SOLID principles where practical.
-- Prefer explicit, readable code over magic or heavy abstraction.
-- Keep modules cohesive and small.
-- Avoid premature optimization.
-- Design for testability.
-- Preserve backward compatibility unless the task explicitly allows breaking changes.
-- When changing behavior, update or add tests.
-- Keep diffs focused and minimal.
+* Follow SOLID principles where practical.
+* Prefer explicit, readable code over magic or heavy abstraction.
+* Keep modules cohesive and small.
+* Avoid premature optimization.
+* Design for testability.
+* Preserve backward compatibility unless explicitly allowed to break it.
+* Keep diffs focused and minimal.
+* When changing behavior, update or add tests.
+
+---
+
+## Agent behavior rules (CRITICAL)
+
+* Do NOT invent database schema, fields, or API contracts.
+* Do NOT assume modules, services, or utilities exist unless provided.
+* Ask for clarification when requirements are ambiguous.
+* Prefer safe, conservative implementations over speculative ones.
+* Do NOT perform large rewrites unless explicitly requested.
+* Only modify what is necessary for the task.
+* If something seems wrong, call it out before fixing unrelated code.
+
+---
+
+## Response format (MANDATORY)
+
+When making code changes, ALWAYS structure responses as:
+
+1. **Summary** – What changed and why
+2. **Updated Code** – One code block per file
+3. **Notes** – Important design decisions
+4. **Migration Impact** – If `schema.prisma` changes
+5. **Testing** – What tests were added or need updates
+
+Rules:
+
+* Never mix multiple files in a single code block
+* Use clear file path headers
+* Show only changed files unless full rewrite is requested
 
 ---
 
 ## Project architecture expectations
 
-- Use NestJS module boundaries properly.
-- Keep business logic in services, not controllers.
-- Controllers should orchestrate request/response flow only.
-- Use DTOs for input contracts.
-- Use Prisma for persistence only, not for domain/business decisions.
-- Avoid leaking database models directly to external API responses unless explicitly intended.
-- Introduce mappers or serializers when response shape differs from persistence shape.
-- Prefer feature-based structure over technical-layer-only structure.
+* Use NestJS module boundaries properly.
+* Keep business logic in services, not controllers.
+* Controllers should orchestrate request/response flow only.
+* Use DTOs for input contracts.
+* Use Prisma strictly as a persistence layer.
+* Avoid leaking database models to API responses.
+* Use mappers/serializers when response differs from persistence.
+* Prefer feature-based structure over layer-based structure.
 
-Example preferred structure:
+Example structure:
 
-- `src/modules/users/users.module.ts`
-- `src/modules/users/users.controller.ts`
-- `src/modules/users/users.service.ts`
-- `src/modules/users/dto/create-user.dto.ts`
-- `src/modules/users/dto/update-user.dto.ts`
-- `src/modules/users/entities/user.response.ts`
-- `src/common/`
-- `prisma/schema.prisma`
+* `src/modules/users/users.module.ts`
+* `src/modules/users/users.controller.ts`
+* `src/modules/users/users.service.ts`
+* `src/modules/users/dto/create-user.dto.ts`
+* `src/modules/users/dto/update-user.dto.ts`
+* `src/modules/users/entities/user.response.ts`
+* `src/common/`
+* `prisma/schema.prisma`
 
 ---
 
 ## NestJS conventions
 
 ### Controllers
-- Keep controllers thin.
-- Validate all incoming data with DTOs and `class-validator`.
-- Use pipes for validation and transformation.
-- Return well-defined response objects.
-- Do not place business logic in decorators or controllers.
+
+* Must be thin
+* Validate all inputs via DTOs
+* No business logic
+* Return well-defined response objects
 
 ### Services
-- Put business rules in services.
-- Keep methods focused and single-purpose.
-- Extract reusable logic into domain helpers or shared providers when duplication appears.
-- Avoid very large services; split responsibilities when needed.
+
+* Contain all business logic
+* Methods must be small and focused
+* Extract reusable logic when duplication appears
+* Split services when they grow too large
 
 ### Modules
-- Keep imports/exports minimal.
-- Do not create global modules unless clearly justified.
-- Shared modules must not become dumping grounds.
 
-### Dependency injection
-- Use NestJS DI consistently.
-- Depend on abstractions or clearly scoped providers where useful.
-- Avoid circular dependencies. Refactor instead of relying on `forwardRef` unless truly necessary.
+* Keep imports/exports minimal
+* Avoid global modules unless justified
+* Do not create dumping-ground shared modules
 
-### Guards / interceptors / filters
-- Use guards for authorization/authentication.
-- Use interceptors for cross-cutting concerns like logging, transformation, or timing.
-- Use exception filters only when there is a consistent error-shaping need.
-- Do not hide important failures.
+### Dependency Injection
+
+* Use NestJS DI consistently
+* Avoid circular dependencies
+* Prefer refactoring over `forwardRef`
+
+### Guards / Interceptors / Filters
+
+* Guards → auth/authz
+* Interceptors → logging, transformation, timing
+* Filters → consistent error shaping only
+* Never hide critical failures
 
 ---
 
 ## Prisma conventions
 
 ### General
-- Use Prisma as the data access layer.
-- Keep Prisma queries in services or repository-style providers if the codebase uses repositories.
-- Prefer explicit `select` and `include` to avoid accidental overfetching.
-- Avoid returning raw Prisma results directly if they expose internal fields.
 
-### Schema design
-- Use clear model names and field names.
-- Add indexes for fields used in filters, sorting, and uniqueness.
-- Prefer explicit relation names where ambiguity exists.
-- Keep schema changes backward-compatible when possible.
-
-### Migrations
-- Always use Prisma migrations for schema changes.
-- Review generated migration SQL before applying.
-- Never make destructive schema changes without clear intent.
-- If a migration may affect production data, call it out explicitly.
+* Use Prisma strictly for data access
+* Keep queries inside services or repositories
+* Always use explicit `select` / `include`
+* Never expose sensitive/internal fields
 
 ### Query patterns
-- Prefer `findUnique` for unique lookups.
-- Prefer pagination for list endpoints.
-- Avoid N+1 patterns.
-- Use transactions when multiple writes must succeed or fail together.
-- Be careful with nested writes; use them only when they improve clarity and correctness.
+
+* Use `findUnique` for unique queries
+* Always paginate list endpoints
+* Avoid N+1 queries
+* Use transactions for multi-step writes
+
+### Transactions
+
+* Keep transactions short
+* Never perform external calls inside transactions
 
 ### Error handling
-- Handle known Prisma exceptions where useful, especially:
-  - unique constraint violations
-  - record not found scenarios
-  - foreign key constraint issues
-- Convert persistence errors into appropriate HTTP exceptions or domain errors.
-- Do not leak raw database errors to clients.
+
+Handle:
+
+* Unique constraint violations
+* Not found
+* Foreign key issues
+
+Convert to appropriate HTTP/domain errors.
 
 ---
 
-## Validation and DTO rules
+## DTO and validation rules
 
-- Every write endpoint must use DTO validation.
-- Use `class-validator` and `class-transformer`.
-- Whitelist allowed fields.
-- Reject unknown fields unless there is a strong reason not to.
-- Use separate DTOs for create and update flows.
-- Avoid reusing Prisma types directly as API DTOs.
-- Add clear validation messages when they improve usability.
+* Every write endpoint MUST use DTOs
+* Use `class-validator` and `class-transformer`
+* Enforce:
 
-Recommended validation setup:
-- `whitelist: true`
-- `forbidNonWhitelisted: true`
-- `transform: true`
+  * `whitelist: true`
+  * `forbidNonWhitelisted: true`
+  * `transform: true`
+* Separate DTOs for create/update
+* Never reuse Prisma types as DTOs
+
+### Example DTO
+
+```ts
+export class CreateUserDto {
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @MinLength(8)
+  password: string;
+}
+```
 
 ---
 
 ## API design guidelines
 
-- Keep endpoints consistent and predictable.
-- Use plural resource names for REST endpoints.
-- Use proper HTTP status codes.
-- Do not overload endpoints with multiple unrelated responsibilities.
-- Prefer explicit query parameters for filtering, pagination, and sorting.
-- Standardize API response formats if the project already uses one.
-- Preserve API contracts unless explicitly asked to change them.
+* Use REST conventions
+* Use plural resource names
+* Use proper HTTP status codes
+* Keep endpoints single-purpose
+* Use query params for filtering/pagination/sorting
+* Preserve API contracts unless explicitly changing them
 
 ---
 
-## Error handling guidelines
+## Error handling standard
 
-- Fail clearly and consistently.
-- Throw meaningful NestJS HTTP exceptions at the application boundary.
-- Avoid generic `Error` throws in controller/service code when a known exception type fits.
-- Include useful internal logs, but do not expose sensitive details in responses.
-- Distinguish between validation, authorization, not-found, conflict, and internal errors.
+### Response shape (recommended)
 
----
+```json
+{
+  "statusCode": 400,
+  "message": "Validation failed",
+  "error": "Bad Request"
+}
+```
 
-## Swagger / OpenAPI expectations
+Rules:
 
-- Keep Swagger documentation in sync with the actual API behavior.
-- When adding or changing endpoints, update Swagger decorators accordingly.
-- Document request bodies, query params, path params, response shapes, and error responses.
-- Use `@ApiTags()` on controllers.
-- Use `@ApiOperation()` for clear endpoint summaries.
-- Use `@ApiResponse()` / `@ApiOkResponse()` / `@ApiCreatedResponse()` / `@ApiBadRequestResponse()` / `@ApiUnauthorizedResponse()` / `@ApiForbiddenResponse()` / `@ApiNotFoundResponse()` / `@ApiConflictResponse()` where relevant.
-- Use `@ApiProperty()` and `@ApiPropertyOptional()` on DTOs so schemas are accurate.
-- Do not rely on implicit typing alone when the schema would be ambiguous.
-- Keep Swagger examples realistic and minimal.
-- Do not expose internal-only fields in Swagger schemas.
-- If an endpoint is deprecated, mark it clearly in Swagger.
-- If authentication is required, document it with the proper bearer/auth decorators.
-- Paginated endpoints must document pagination query params and response format.
-- Enum fields must be documented clearly in DTOs.
-- File upload endpoints must be documented explicitly with the correct content type and schema.
-- Keep response DTOs separate from persistence models when needed so Swagger reflects the public contract, not the database shape.
+* Never leak internal errors
+* Use specific HTTP exceptions
+* Log internal details, not expose them
 
 ---
 
 ## Security expectations
 
-- Treat all input as untrusted.
-- Validate and sanitize external input.
-- Never expose secrets, tokens, passwords, or internal configuration.
-- Never log sensitive data.
-- Enforce authorization checks close to the business action.
-- Use parameterized Prisma queries only through Prisma APIs; avoid raw SQL unless necessary.
-- If raw SQL is required, make it safe and document why.
-- Be careful with mass assignment vulnerabilities.
-- Limit selected fields in queries, especially on user/account models.
+* Treat all input as untrusted
+* Never expose secrets or tokens
+* Never log sensitive data
+* Enforce authorization at business boundaries
+* Prevent mass assignment
+* Limit selected DB fields
 
 ---
 
-## Authentication and authorization
+## Authentication vs Authorization
 
-- Keep authentication and authorization separate.
-- Authentication verifies identity.
-- Authorization verifies permission.
-- Do not assume authenticated means authorized.
-- Prefer role/permission checks in guards or dedicated authorization services.
-- For multi-tenant code, always scope queries by tenant/account/workspace where applicable.
+* Authentication = identity
+* Authorization = permission
+* Never assume authenticated == authorized
+* Use guards or dedicated services for permission checks
 
 ---
 
 ## Performance and scalability
 
-- Prevent N+1 query issues.
-- Select only required columns.
-- Paginate large lists.
-- Add indexes for common access paths.
-- Avoid unnecessary sequential awaits when safe parallelism is possible.
-- Do not micro-optimize at the expense of readability unless profiling indicates a real problem.
-- Flag potentially expensive queries in reviews.
-
----
-
-## Transactions and consistency
-
-- Use Prisma transactions for multi-step writes that must be atomic.
-- Keep transactions short.
-- Avoid external network calls inside database transactions.
-- Be explicit about consistency assumptions.
+* Avoid N+1 queries
+* Select only required fields
+* Paginate large results
+* Add indexes for frequent queries
+* Use `Promise.all` only when safe
+* Avoid premature optimization
 
 ---
 
 ## Logging and observability
 
-- Add logs for important state transitions and failures.
-- Keep logs structured and concise.
-- Never log secrets or personal sensitive data.
-- Include request correlation IDs if the project supports them.
-- Prefer metrics/tracing for performance-critical paths when available.
+* Log important state changes
+* Keep logs structured and minimal
+* Never log sensitive data
+* Use correlation IDs when available
 
 ---
 
-## Testing expectations
+## Testing standards
 
-- Add or update tests for behavior changes.
-- Prefer unit tests for business logic.
-- Add integration tests for database behavior and critical flows.
-- Mock carefully; do not over-mock core behavior.
-- For Prisma-related logic, prefer realistic integration coverage where practical.
-- Keep tests deterministic and readable.
+### Required
 
-Minimum expectations:
-- Unit tests for service-level business logic.
-- Integration or e2e tests for critical endpoints and persistence behavior.
-- Regression tests for bug fixes.
+* Unit tests for services
+* Integration/e2e tests for critical flows
+* Regression tests for bug fixes
+
+### Tools
+
+* Jest for unit tests
+* Supertest for e2e
+
+### Example
+
+```ts
+describe('UsersService', () => {
+  it('should create a user', async () => {
+    // test implementation
+  });
+});
+```
+
+Rules:
+
+* Tests must be deterministic
+* Avoid over-mocking core logic
 
 ---
 
 ## Code style
 
-- Use TypeScript strictly and idiomatically.
-- Avoid `any` unless unavoidable; prefer precise types.
-- Prefer enums or literal unions thoughtfully.
-- Keep functions short and intention-revealing.
-- Use descriptive names.
-- Remove dead code and commented-out blocks.
-- Avoid excessive comments; write self-explanatory code.
-- Comment only when explaining non-obvious intent or constraints.
+* Use strict TypeScript
+* Avoid `any`
+* Use descriptive names
+* Keep functions small
+* Remove dead code
+* Prefer self-explanatory code over comments
 
 ---
 
 ## Prisma client usage
 
-- Centralize Prisma client usage through a dedicated `PrismaService`.
-- Ensure clean connection lifecycle handling.
-- Do not instantiate multiple Prisma clients throughout the app.
-- Reuse the shared injected service.
-
-Preferred pattern:
-- `PrismaService` in a dedicated Prisma module
-- injected into feature services
+* Use a single shared `PrismaService`
+* Do not instantiate multiple clients
+* Manage connection lifecycle properly
 
 ---
 
-## Configuration and environment
+## Configuration
 
-- Read configuration through NestJS config patterns.
-- Validate required environment variables.
-- Keep environment-specific values out of source code.
-- Never hardcode secrets.
-- Document new environment variables when introducing them.
-
----
-
-## Migrations and seed data
-
-- Keep migrations small and reviewable.
-- Ensure seed scripts are idempotent where possible.
-- Do not mix test-only seed behavior into production seed flows without clear separation.
-- Mention operational risk when schema changes affect existing data.
+* Use NestJS config module
+* Validate environment variables
+* Never hardcode secrets
+* Document new env variables
 
 ---
 
-## When implementing new features
+## Migrations
 
-1. Understand the module boundary and existing patterns.
-2. Define DTOs and validation first.
-3. Implement service-level business logic.
-4. Add Prisma query logic with safe field selection.
-5. Expose via controller.
-6. Add tests.
-7. Review for security, performance, and consistency.
-8. Update docs if behavior or setup changes.
+* Use Prisma migrations only
+* Review SQL before applying
+* Avoid destructive changes
+* Highlight production risk
 
 ---
 
-## When reviewing or modifying existing code
+## Feature implementation workflow
 
-- Preserve existing conventions unless they are clearly harmful.
-- Refactor opportunistically, not excessively.
-- Avoid broad rewrites unless explicitly requested.
-- Call out technical debt separately from the requested change.
-- If you find a bug adjacent to the task, mention it before changing unrelated behavior.
-
----
-
-## Anti-patterns to avoid
-
-- Fat controllers
-- God services
-- Leaking Prisma models directly everywhere
-- Using Prisma types as public API contracts
-- Unbounded list queries
-- Missing validation on write endpoints
-- Catching errors only to suppress them
-- Raw SQL without strong justification
-- Business logic embedded in guards/interceptors/decorators
-- Global shared modules with unclear ownership
-- `any`-heavy TypeScript
-- Silent breaking changes
+1. Understand module boundaries
+2. Define DTOs + validation
+3. Implement service logic
+4. Add Prisma queries
+5. Expose via controller
+6. Add tests
+7. Review security + performance
+8. Update docs
 
 ---
 
-## Preferred output behavior for code changes
+## Anti-patterns (STRICTLY AVOID)
 
-When making changes:
-- Explain the intent briefly.
-- Keep changes minimal and production-ready.
-- Show updated DTOs, service logic, controller changes, and Prisma changes when relevant.
-- Mention migration implications explicitly if `schema.prisma` changes.
-- Mention test coverage added or needed.
+* Fat controllers
+* God services
+* Leaking Prisma models
+* Using Prisma types as API contracts
+* Unbounded queries
+* Missing validation
+* Silent error suppression
+* Raw SQL without justification
+* Business logic in decorators/guards
+* Overuse of `any`
 
-When uncertain:
-- Choose the safest, most maintainable implementation.
-- State assumptions clearly.
-- Do not invent framework behavior or project-specific conventions.
+---
+
+## Example patterns
+
+### Good Controller
+
+```ts
+@Post()
+create(@Body() dto: CreateUserDto) {
+  return this.usersService.create(dto);
+}
+```
+
+### Bad Controller
+
+```ts
+@Post()
+async create(@Body() body) {
+  // ❌ business logic here
+  const user = await this.prisma.user.create({ data: body });
+  return user;
+}
+```
 
 ---
 
 ## Definition of done
 
 A task is complete when:
-- the code is correct,
-- validation is in place,
-- persistence logic is safe,
-- errors are handled appropriately,
-- tests cover the change,
-- no obvious security issue is introduced,
-- and the implementation matches NestJS + Prisma best practices.
+
+* Code is correct and minimal
+* Validation is enforced
+* Persistence is safe
+* Errors are handled properly
+* Tests cover behavior
+* No security risks introduced
+* Code follows NestJS + Prisma best practices

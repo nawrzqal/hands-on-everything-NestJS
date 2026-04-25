@@ -8,6 +8,7 @@ import { HealthCheckResponseDto } from './common/dto/success-response.dto';
 import corsConfig from './config/cors.config';
 import databaseConfig from './config/database.config';
 import { AuthModule } from './auth/auth.module';
+import { ArticlesModule } from './articles/articles.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './users/users.module';
 
@@ -36,6 +37,7 @@ class HealthController {
     PrismaModule,
     AuthModule,
     UsersModule,
+    ArticlesModule,
   ],
   controllers: [HealthController],
 })

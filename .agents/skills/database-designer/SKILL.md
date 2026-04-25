@@ -1,3 +1,8 @@
+---
+name: database-designer
+description: comprehensive database design, schema analysis, index optimization, and migration planning guidance. use when designing, reviewing, optimizing, or migrating sql/nosql database schemas, indexes, constraints, erds, or zero-downtime database changes.
+---
+
 # Database Designer - POWERFUL Tier Skill
 
 ## Overview

@@ -14,19 +14,25 @@ export function setupSwagger(
   app: INestApplication,
   configService: ConfigService,
 ): SwaggerSetupResult {
-  const port = configService.get<number>('app.port', { infer: true }) ?? 3000;
+  const configuredPort: unknown = configService.get('app.port', {
+    infer: true,
+  });
+  const port = typeof configuredPort === 'number' ? configuredPort : 3000;
   const backendUrl = `http://localhost:${port}`;
 
   const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
       .setTitle('CMS Social Platform API')
-      .setDescription('Authentication, account setup, and user profile management APIs.')
+      .setDescription(
+        'Authentication, account setup, and user profile management APIs.',
+      )
       .setVersion('1.0.0')
       .addServer(backendUrl, 'Local development')
       .addTag('health', 'Readiness and liveness checks')
       .addTag('auth', 'Authentication and password recovery')
       .addTag('users', 'Authenticated user profile management')
+      .addTag('articles', 'Article authoring and public reading')
       .addBearerAuth()
       .build(),
     {

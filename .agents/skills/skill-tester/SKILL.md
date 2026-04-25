@@ -1,3 +1,8 @@
+---
+name: skill-tester
+description: validate, test, and score ChatGPT skills for structure, scripts, documentation quality, tier readiness, and packaging compliance. use when reviewing a skill folder, checking SKILL.md frontmatter, testing skill scripts, scoring skill quality, or preparing skills for upload.
+---
+
 # Skill Tester
 
 ---

@@ -8,8 +8,16 @@ import { setupSwagger } from './common/swagger/swagger.config';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
-  const allowedOrigins = configService.get<string[]>('cors.allowedOrigins', { infer: true }) ?? ['*'];
+  const allowedOrigins = configService.get<string[]>('cors.allowedOrigins', {
+    infer: true,
+  }) ?? ['*'];
   const allowAllOrigins = allowedOrigins.includes('*');
+  const configuredPort: unknown = configService.get('app.port', {
+    infer: true,
+  });
+  const port = typeof configuredPort === 'number' ? configuredPort : 3000;
+
+  app.setGlobalPrefix('api');
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -29,7 +37,7 @@ async function bootstrap() {
 
   setupSwagger(app, configService);
 
-  await app.listen(configService.get<number>('app.port', { infer: true }) ?? 3000);
+  await app.listen(port);
 }
 
 void bootstrap();

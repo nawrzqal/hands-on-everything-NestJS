@@ -1,0 +1,82 @@
+@baseUrl = http://localhost:3000/api
+@accessToken = paste-access-token-here
+@articleId = paste-article-id-here
+@topicId = paste-topic-id-here
+
+### Create a draft article
+POST {{baseUrl}}/articles
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "My first article",
+  "subtitle": "Optional short subtitle",
+  "previewImage": "https://example.com/cover.jpg",
+  "topicIds": ["{{topicId}}"],
+  "content": {
+    "version": 1,
+    "blocks": [
+      {
+        "type": "paragraph",
+        "text": "Writing on Stellora",
+        "marks": [
+          { "type": "bold", "from": 0, "to": 7 },
+          { "type": "link", "from": 8, "to": 16, "href": "https://example.com" }
+        ]
+      },
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "Main section"
+      },
+      {
+        "type": "quote",
+        "text": "A highlighted quote."
+      },
+      {
+        "type": "image",
+        "url": "https://example.com/photo.jpg",
+        "caption": "Optional caption"
+      },
+      {
+        "type": "embed",
+        "url": "https://x.com/example/status/123"
+      },
+      {
+        "type": "code",
+        "language": "ts",
+        "code": "console.log('hello');"
+      }
+    ]
+  }
+}
+
+### List my draft and published articles
+GET {{baseUrl}}/articles/me?page=1&limit=20&status=DRAFT
+Authorization: Bearer {{accessToken}}
+
+### Public read published article, or author draft with bearer token
+GET {{baseUrl}}/articles/{{articleId}}
+Authorization: Bearer {{accessToken}}
+
+### Update article
+PATCH {{baseUrl}}/articles/{{articleId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Updated article title",
+  "topicIds": ["{{topicId}}"]
+}
+
+### Publish article
+POST {{baseUrl}}/articles/{{articleId}}/publish
+Authorization: Bearer {{accessToken}}
+
+### Unpublish article
+POST {{baseUrl}}/articles/{{articleId}}/unpublish
+Authorization: Bearer {{accessToken}}
+
+### Delete article
+DELETE {{baseUrl}}/articles/{{articleId}}
+Authorization: Bearer {{accessToken}}
