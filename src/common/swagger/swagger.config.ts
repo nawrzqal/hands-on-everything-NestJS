@@ -32,6 +32,7 @@ export function setupSwagger(
       .addTag('health', 'Readiness and liveness checks')
       .addTag('auth', 'Authentication and password recovery')
       .addTag('users', 'Authenticated user profile management')
+      .addTag('admin-users', 'Admin-only user management')
       .addTag('articles', 'Article authoring and public reading')
       .addBearerAuth()
       .build(),

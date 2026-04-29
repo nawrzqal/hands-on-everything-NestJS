@@ -27,6 +27,8 @@ type PrismaMock = {
   $transaction: jest.Mock;
 };
 
+type TransactionCallback = (transaction: PrismaMock) => unknown;
+
 describe('AuthService', () => {
   let authService: AuthService;
   let prismaMock: PrismaMock;
@@ -53,7 +55,8 @@ describe('AuthService', () => {
       },
       $transaction: jest.fn(async (input: unknown) => {
         if (typeof input === 'function') {
-          return input(prismaMock);
+          const transactionCallback = input as TransactionCallback;
+          return transactionCallback(prismaMock);
         }
 
         if (Array.isArray(input)) {
@@ -93,7 +96,9 @@ describe('AuthService', () => {
 
   it('creates a pending user and logs the registration OTP during signup', async () => {
     const loggerSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-    prismaMock.user.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    prismaMock.user.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
     prismaMock.user.create.mockResolvedValue({ id: 'user-1' });
     prismaMock.otpCode.deleteMany.mockResolvedValue({ count: 0 });
     prismaMock.otpCode.create.mockResolvedValue({ id: 'otp-1' });
@@ -107,24 +112,21 @@ describe('AuthService', () => {
 
     expect(result.ok).toBe(true);
     expect(result.email).toBe('editor@example.com');
-    expect(prismaMock.user.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          email: 'editor@example.com',
-          firstName: 'Ava',
-          lastName: 'Stone',
-        }),
-      }),
+    const signupCreateCalls = prismaMock.user.create.mock.calls as Array<
+      [record: { data: { email: string; firstName: string; lastName: string } }]
+    >;
+    expect(signupCreateCalls[0][0].data.email).toBe('editor@example.com');
+    expect(signupCreateCalls[0][0].data.firstName).toBe('Ava');
+    expect(signupCreateCalls[0][0].data.lastName).toBe('Stone');
+
+    const otpCreateCalls = prismaMock.otpCode.create.mock.calls as Array<
+      [record: { data: { email: string; purpose: OtpPurpose } }]
+    >;
+    expect(otpCreateCalls[0][0].data.email).toBe('editor@example.com');
+    expect(otpCreateCalls[0][0].data.purpose).toBe(OtpPurpose.REGISTRATION);
+    expect(loggerSpy).toHaveBeenCalledWith(
+      expect.stringContaining('Registration OTP for editor@example.com:'),
     );
-    expect(prismaMock.otpCode.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          email: 'editor@example.com',
-          purpose: OtpPurpose.REGISTRATION,
-        }),
-      }),
-    );
-    expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('Registration OTP for editor@example.com:'));
   });
 
   it('authenticates a user on signin and stores the refresh token hash', async () => {
@@ -137,11 +139,15 @@ describe('AuthService', () => {
       lastName: 'Stone',
       password: passwordHash,
       role: Role.USER,
+      isVerified: true,
+      isBlocked: false,
       avatarUrl: null,
       shortBio: null,
       sessionVersion: 2,
     });
-    jwtServiceMock.signAsync.mockResolvedValueOnce('access-token').mockResolvedValueOnce('refresh-token');
+    jwtServiceMock.signAsync
+      .mockResolvedValueOnce('access-token')
+      .mockResolvedValueOnce('refresh-token');
     prismaMock.user.update.mockResolvedValue({ id: 'user-1' });
 
     const result = await authService.signin({
@@ -159,17 +165,97 @@ describe('AuthService', () => {
         firstName: 'Ava',
         lastName: 'Stone',
         role: Role.USER,
+        isVerified: true,
         avatarUrl: null,
         shortBio: null,
       },
     });
-    expect(prismaMock.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'user-1' },
-        data: { refreshToken: expect.any(String) },
-      }),
+    const updateCalls = prismaMock.user.update.mock.calls as Array<
+      [record: { data: { refreshToken: string } }]
+    >;
+    expect(updateCalls[0][0].data.refreshToken).toEqual(expect.any(String));
+    expect(updateCalls[0][0].data.refreshToken).not.toBe('refresh-token');
+  });
+
+  it('refreshes tokens and stores the rotated refresh token hash', async () => {
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'editor@example.com',
+      username: 'editor',
+      firstName: 'Ava',
+      lastName: 'Stone',
+      role: Role.USER,
+      isVerified: true,
+      isBlocked: false,
+      avatarUrl: null,
+      shortBio: null,
+      sessionVersion: 3,
+    });
+    jwtServiceMock.signAsync
+      .mockResolvedValueOnce('new-access-token')
+      .mockResolvedValueOnce('new-refresh-token');
+    prismaMock.user.update.mockResolvedValue({ id: 'user-1' });
+
+    const result = await authService.refreshTokens({
+      userId: 'user-1',
+      email: 'editor@example.com',
+      role: Role.USER,
+      sessionVersion: 3,
+    });
+
+    expect(result).toEqual({
+      accessToken: 'new-access-token',
+      refreshToken: 'new-refresh-token',
+      user: {
+        id: 'user-1',
+        email: 'editor@example.com',
+        username: 'editor',
+        firstName: 'Ava',
+        lastName: 'Stone',
+        role: Role.USER,
+        isVerified: true,
+        avatarUrl: null,
+        shortBio: null,
+      },
+    });
+
+    const refreshUpdateCalls = prismaMock.user.update.mock.calls as Array<
+      [record: { data: { refreshToken: string } }]
+    >;
+    expect(refreshUpdateCalls[0][0].data.refreshToken).toEqual(
+      expect.any(String),
     );
-    expect(prismaMock.user.update.mock.calls[0][0].data.refreshToken).not.toBe('refresh-token');
+    expect(refreshUpdateCalls[0][0].data.refreshToken).not.toBe(
+      'new-refresh-token',
+    );
+  });
+
+  it('rejects refresh when session version no longer matches', async () => {
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'editor@example.com',
+      username: 'editor',
+      firstName: 'Ava',
+      lastName: 'Stone',
+      role: Role.USER,
+      isVerified: true,
+      isBlocked: false,
+      avatarUrl: null,
+      shortBio: null,
+      sessionVersion: 4,
+    });
+
+    await expect(
+      authService.refreshTokens({
+        userId: 'user-1',
+        email: 'editor@example.com',
+        role: Role.USER,
+        sessionVersion: 3,
+      }),
+    ).rejects.toThrow('Refresh token is no longer valid.');
+
+    expect(jwtServiceMock.signAsync).not.toHaveBeenCalled();
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 
   it('rejects OTP verification after the attempt limit is exceeded', async () => {
@@ -181,6 +267,8 @@ describe('AuthService', () => {
       lastName: 'Stone',
       password: await argon2.hash('Str0ng!Passw0rd'),
       role: Role.USER,
+      isVerified: false,
+      isBlocked: false,
       avatarUrl: null,
       shortBio: null,
       sessionVersion: 0,
@@ -204,5 +292,33 @@ describe('AuthService', () => {
         otp: '000000',
       }),
     ).rejects.toThrow('OTP verification attempts exceeded the allowed limit.');
+  });
+
+  it('rejects signin for blocked users', async () => {
+    const passwordHash = await argon2.hash('Str0ng!Passw0rd');
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'editor@example.com',
+      username: 'editor',
+      firstName: 'Ava',
+      lastName: 'Stone',
+      password: passwordHash,
+      role: Role.USER,
+      isVerified: true,
+      isBlocked: true,
+      avatarUrl: null,
+      shortBio: null,
+      sessionVersion: 2,
+    });
+
+    await expect(
+      authService.signin({
+        email: 'editor@example.com',
+        password: 'Str0ng!Passw0rd',
+      }),
+    ).rejects.toThrow('Your account has been blocked. Please contact support.');
+
+    expect(jwtServiceMock.signAsync).not.toHaveBeenCalled();
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,7 @@ import { OtpCode, OtpPurpose, Prisma, Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes, randomInt } from 'crypto';
 import type { StringValue } from 'ms';
+import type { JwtAuthenticatedUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
   AuthTokensResponseDto,
@@ -37,6 +38,7 @@ const authUserSelect = {
   lastName: true,
   role: true,
   isVerified: true,
+  isBlocked: true,
   avatarUrl: true,
   shortBio: true,
 } satisfies Prisma.UserSelect;
@@ -120,7 +122,9 @@ export class AuthService {
     };
   }
 
-  async resendRegistrationOtp(dto: ResendOtpDto): Promise<OtpRequestResponseDto> {
+  async resendRegistrationOtp(
+    dto: ResendOtpDto,
+  ): Promise<OtpRequestResponseDto> {
     const email = this.normalizeEmail(dto.email);
     const user = await this.prisma.user.findUnique({
       where: { email },
@@ -166,10 +170,15 @@ export class AuthService {
     };
   }
 
-  async verifyRegistrationOtp(dto: VerifyOtpDto): Promise<AuthTokensResponseDto> {
+  async verifyRegistrationOtp(
+    dto: VerifyOtpDto,
+  ): Promise<AuthTokensResponseDto> {
     const email = this.normalizeEmail(dto.email);
     const user = await this.getUserByEmail(email);
-    const otpRecord = await this.getLatestOtpRecord(email, OtpPurpose.REGISTRATION);
+    const otpRecord = await this.getLatestOtpRecord(
+      email,
+      OtpPurpose.REGISTRATION,
+    );
 
     await this.verifyOtpRecord(otpRecord, dto.otp);
 
@@ -213,6 +222,63 @@ export class AuthService {
 
     if (!passwordMatches) {
       throw new UnauthorizedException('Invalid email or password.');
+    }
+
+    if (user.isBlocked) {
+      throw new UnauthorizedException(
+        'Your account has been blocked. Please contact support.',
+      );
+    }
+
+    if (!user.isVerified) {
+      throw new UnauthorizedException(
+        'Your email is not verified. Please verify your email before logging in.',
+      );
+    }
+
+    const tokenPair = await this.issueTokenPair({
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+    });
+
+    await this.prisma.user.update({
+      where: {
+        id: user.id,
+      },
+      data: {
+        refreshToken: this.hashOpaqueToken(tokenPair.refreshToken),
+      },
+    });
+
+    return {
+      ...tokenPair,
+      user: this.toAuthenticatedUserResponse(user),
+    };
+  }
+
+  async refreshTokens(
+    currentUser: JwtAuthenticatedUser,
+  ): Promise<AuthTokensResponseDto> {
+    const user = await this.prisma.user.findUnique({
+      where: {
+        id: currentUser.userId,
+      },
+      select: {
+        ...authUserSelect,
+        sessionVersion: true,
+      },
+    });
+
+    if (user === null || user.sessionVersion !== currentUser.sessionVersion) {
+      throw new UnauthorizedException('Refresh token is no longer valid.');
+    }
+
+    if (user.isBlocked) {
+      throw new UnauthorizedException(
+        'Your account has been blocked. Please contact support.',
+      );
     }
 
     if (!user.isVerified) {
@@ -285,7 +351,10 @@ export class AuthService {
   ): Promise<PasswordResetVerificationResponseDto> {
     const email = this.normalizeEmail(dto.email);
     const user = await this.getUserByEmail(email);
-    const otpRecord = await this.getLatestOtpRecord(email, OtpPurpose.PASSWORD_RESET);
+    const otpRecord = await this.getLatestOtpRecord(
+      email,
+      OtpPurpose.PASSWORD_RESET,
+    );
 
     await this.verifyOtpRecord(otpRecord, dto.otp);
 
@@ -329,7 +398,9 @@ export class AuthService {
     };
   }
 
-  async resetPassword(dto: ForgotPasswordResetDto): Promise<{ ok: true; message: string }> {
+  async resetPassword(
+    dto: ForgotPasswordResetDto,
+  ): Promise<{ ok: true; message: string }> {
     const passwordResetToken = await this.prisma.passwordResetToken.findUnique({
       where: {
         jtiHash: this.hashOpaqueToken(dto.resetToken),
@@ -348,8 +419,13 @@ export class AuthService {
     }
 
     const now = new Date();
-    if (passwordResetToken.usedAt !== null || passwordResetToken.revokedAt !== null) {
-      throw new BadRequestException('Password reset token has already been used.');
+    if (
+      passwordResetToken.usedAt !== null ||
+      passwordResetToken.revokedAt !== null
+    ) {
+      throw new BadRequestException(
+        'Password reset token has already been used.',
+      );
     }
 
     if (passwordResetToken.expiresAt.getTime() <= now.getTime()) {
@@ -419,7 +495,10 @@ export class AuthService {
     return user;
   }
 
-  private async getLatestOtpRecord(email: string, purpose: OtpPurpose): Promise<OtpCode> {
+  private async getLatestOtpRecord(
+    email: string,
+    purpose: OtpPurpose,
+  ): Promise<OtpCode> {
     const otpRecord = await this.prisma.otpCode.findFirst({
       where: {
         email,
@@ -438,7 +517,10 @@ export class AuthService {
     return otpRecord;
   }
 
-  private async verifyOtpRecord(otpRecord: OtpCode, otp: string): Promise<void> {
+  private async verifyOtpRecord(
+    otpRecord: OtpCode,
+    otp: string,
+  ): Promise<void> {
     const now = new Date();
 
     if (otpRecord.expiresAt.getTime() <= now.getTime()) {
@@ -447,7 +529,9 @@ export class AuthService {
 
     const maxAttempts = this.getOtpMaxAttempts();
     if (otpRecord.attempts >= maxAttempts) {
-      throw new BadRequestException('OTP verification attempts exceeded the allowed limit.');
+      throw new BadRequestException(
+        'OTP verification attempts exceeded the allowed limit.',
+      );
     }
 
     const matches = await argon2.verify(otpRecord.codeHash, otp);
@@ -465,7 +549,9 @@ export class AuthService {
       });
 
       if (updatedRecord.attempts >= maxAttempts) {
-        throw new BadRequestException('OTP verification attempts exceeded the allowed limit.');
+        throw new BadRequestException(
+          'OTP verification attempts exceeded the allowed limit.',
+        );
       }
 
       throw new BadRequestException('Invalid OTP code.');
@@ -493,14 +579,18 @@ export class AuthService {
     };
 
     const accessToken = await this.jwtService.signAsync(accessPayload, {
-      secret: this.configService.getOrThrow<string>('auth.accessSecret', { infer: true }),
+      secret: this.configService.getOrThrow<string>('auth.accessSecret', {
+        infer: true,
+      }),
       expiresIn: this.configService.getOrThrow<string>('auth.accessTtl', {
         infer: true,
       }) as StringValue,
     });
 
     const refreshToken = await this.jwtService.signAsync(refreshPayload, {
-      secret: this.configService.getOrThrow<string>('auth.refreshSecret', { infer: true }),
+      secret: this.configService.getOrThrow<string>('auth.refreshSecret', {
+        infer: true,
+      }),
       expiresIn: this.configService.getOrThrow<string>('auth.refreshTtl', {
         infer: true,
       }) as StringValue,
@@ -512,7 +602,9 @@ export class AuthService {
     };
   }
 
-  private toAuthenticatedUserResponse(user: AuthUser): AuthenticatedUserResponseDto {
+  private toAuthenticatedUserResponse(
+    user: AuthUser,
+  ): AuthenticatedUserResponseDto {
     return {
       id: user.id,
       email: user.email,
@@ -543,19 +635,35 @@ export class AuthService {
   }
 
   private computePasswordResetTokenExpirationDate(): Date {
-    const ttlMinutes = this.configService.get<number>('auth.passwordResetTokenTtlMinutes', {
-      infer: true,
-    });
+    const ttlMinutesCandidate = this.configService.get<unknown>(
+      'auth.passwordResetTokenTtlMinutes',
+      {
+        infer: true,
+      },
+    );
+    const ttlMinutes =
+      typeof ttlMinutesCandidate === 'number' ? ttlMinutesCandidate : 15;
 
-    return new Date(Date.now() + (ttlMinutes ?? 15) * 60_000);
+    return new Date(Date.now() + ttlMinutes * 60_000);
   }
 
   private getOtpTtlMinutes(): number {
-    return this.configService.get<number>('auth.otpTtlMinutes', { infer: true }) ?? 10;
+    const ttlCandidate = this.configService.get<unknown>('auth.otpTtlMinutes', {
+      infer: true,
+    });
+
+    return typeof ttlCandidate === 'number' ? ttlCandidate : 10;
   }
 
   private getOtpMaxAttempts(): number {
-    return this.configService.get<number>('auth.otpMaxAttempts', { infer: true }) ?? 5;
+    const maxAttemptsCandidate = this.configService.get<unknown>(
+      'auth.otpMaxAttempts',
+      {
+        infer: true,
+      },
+    );
+
+    return typeof maxAttemptsCandidate === 'number' ? maxAttemptsCandidate : 5;
   }
 
   private async generateUniqueUsername(email: string): Promise<string> {
@@ -584,7 +692,9 @@ export class AuthService {
       }
     }
 
-    throw new ConflictException('Unable to generate a unique username for this account.');
+    throw new ConflictException(
+      'Unable to generate a unique username for this account.',
+    );
   }
 
   private rethrowPrismaConflict(error: unknown, fallbackMessage: string): void {
@@ -592,7 +702,9 @@ export class AuthService {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2002'
     ) {
-      throw new ConflictException('A unique constraint was violated while saving the user.');
+      throw new ConflictException(
+        'A unique constraint was violated while saving the user.',
+      );
     }
 
     if (error instanceof Error) {
