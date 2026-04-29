@@ -14,6 +14,32 @@ type PrismaMock = {
   };
 };
 
+type CompleteProfileUpdateCall = {
+  where: {
+    id: string;
+  };
+  data: {
+    shortBio: string;
+    avatarUrl: string | null;
+    preferredTopics: {
+      set: Array<{ id: string }>;
+    };
+  };
+};
+
+type ChangePasswordUpdateCall = {
+  where: {
+    id: string;
+  };
+  data: {
+    password: string;
+    refreshToken: null;
+    sessionVersion: {
+      increment: number;
+    };
+  };
+};
+
 describe('UsersService', () => {
   let usersService: UsersService;
   let prismaMock: PrismaMock;
@@ -33,7 +59,10 @@ describe('UsersService', () => {
   });
 
   it('updates the user profile and replaces preferred topics', async () => {
-    prismaMock.topic.findMany.mockResolvedValue([{ id: 'topic-1' }, { id: 'topic-2' }]);
+    prismaMock.topic.findMany.mockResolvedValue([
+      { id: 'topic-1' },
+      { id: 'topic-2' },
+    ]);
     prismaMock.user.update.mockResolvedValue({
       id: 'user-1',
       email: 'editor@example.com',
@@ -56,15 +85,19 @@ describe('UsersService', () => {
     });
 
     expect(result.preferredTopics).toHaveLength(2);
-    expect(prismaMock.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'user-1' },
-        data: expect.objectContaining({
-          shortBio: 'Design systems writer.',
-          avatarUrl: 'https://cdn.example.com/avatar.png',
-        }),
-      }),
+    const updateCalls = prismaMock.user.update.mock.calls as Array<
+      [record: CompleteProfileUpdateCall]
+    >;
+
+    expect(updateCalls[0][0].where).toEqual({ id: 'user-1' });
+    expect(updateCalls[0][0].data.shortBio).toBe('Design systems writer.');
+    expect(updateCalls[0][0].data.avatarUrl).toBe(
+      'https://cdn.example.com/avatar.png',
     );
+    expect(updateCalls[0][0].data.preferredTopics.set).toEqual([
+      { id: 'topic-1' },
+      { id: 'topic-2' },
+    ]);
   });
 
   it('changes the password, increments session version, and clears the refresh token', async () => {
@@ -83,21 +116,21 @@ describe('UsersService', () => {
       ok: true,
       message: 'Password changed successfully.',
     });
-    expect(prismaMock.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'user-1' },
-        data: expect.objectContaining({
-          refreshToken: null,
-          sessionVersion: { increment: 1 },
-        }),
-      }),
-    );
-    expect(prismaMock.user.update.mock.calls[0][0].data.password).not.toBe('An0ther!Str0ngPass');
+    const updateCalls = prismaMock.user.update.mock.calls as Array<
+      [record: ChangePasswordUpdateCall]
+    >;
+
+    expect(updateCalls[0][0].where).toEqual({ id: 'user-1' });
+    expect(updateCalls[0][0].data.refreshToken).toBeNull();
+    expect(updateCalls[0][0].data.sessionVersion).toEqual({ increment: 1 });
+    expect(updateCalls[0][0].data.password).not.toBe('An0ther!Str0ngPass');
   });
 
   it('throws when logout is requested for a missing user', async () => {
     prismaMock.user.findUnique.mockResolvedValue(null);
 
-    await expect(usersService.logout('missing-user')).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(usersService.logout('missing-user')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
   });
 });

@@ -1,4 +1,9 @@
-import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
+import {
+  CallHandler,
+  ExecutionContext,
+  Injectable,
+  NestInterceptor,
+} from '@nestjs/common';
 import { map, type Observable } from 'rxjs';
 
 type SerializableValue =
@@ -26,8 +31,15 @@ const PRISMA_ENUM_VALUES = new Set([
 
 @Injectable()
 export class SerializeInterceptor implements NestInterceptor {
-  intercept(_context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    return next.handle().pipe(map((value: unknown) => this.serialize(value as SerializableValue)));
+  intercept(
+    _context: ExecutionContext,
+    next: CallHandler,
+  ): Observable<unknown> {
+    return next
+      .handle()
+      .pipe(
+        map((value: unknown) => this.serialize(value as SerializableValue)),
+      );
   }
 
   private serialize(value: SerializableValue): unknown {
@@ -52,21 +64,30 @@ export class SerializeInterceptor implements NestInterceptor {
     }
 
     if (this.isDecimalLike(value)) {
-      return Number(value.toString());
+      return value.toNumber();
     }
 
-    return Object.entries(value).reduce<Record<string, unknown>>((accumulator, [key, nested]) => {
-      if (key === 'password' || key === 'passwordHash') {
-        return accumulator;
-      }
+    return Object.entries(value).reduce<Record<string, unknown>>(
+      (accumulator, [key, nested]) => {
+        if (key === 'password' || key === 'passwordHash') {
+          return accumulator;
+        }
 
-      accumulator[key] = this.serialize(nested as SerializableValue);
-      return accumulator;
-    }, {});
+        accumulator[key] = this.serialize(nested as SerializableValue);
+        return accumulator;
+      },
+      {},
+    );
   }
 
-  private isDecimalLike(value: object): value is { toString(): string } {
-    const candidate = value as { constructor?: { name?: string }; toString?: () => string };
-    return candidate.constructor?.name === 'Decimal' && typeof candidate.toString === 'function';
+  private isDecimalLike(value: object): value is { toNumber(): number } {
+    const candidate = value as {
+      constructor?: { name?: string };
+      toNumber?: () => number;
+    };
+    return (
+      candidate.constructor?.name === 'Decimal' &&
+      typeof candidate.toNumber === 'function'
+    );
   }
 }

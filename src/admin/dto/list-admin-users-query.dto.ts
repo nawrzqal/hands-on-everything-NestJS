@@ -34,6 +34,12 @@ function parseOptionalBoolean(value: unknown): unknown {
   return value;
 }
 
+type BooleanTransformContext = {
+  value: unknown;
+  obj?: Record<string, unknown>;
+  key: string;
+};
+
 export class ListAdminUsersQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
     enum: Role,
@@ -49,7 +55,9 @@ export class ListAdminUsersQueryDto extends PaginationQueryDto {
     description: 'Filter users by verification status.',
   })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => parseOptionalBoolean(value))
+  @Transform(({ value, obj, key }: BooleanTransformContext) =>
+    parseOptionalBoolean(obj?.[key] ?? value),
+  )
   @IsBoolean()
   isVerified?: boolean;
 
@@ -58,7 +66,9 @@ export class ListAdminUsersQueryDto extends PaginationQueryDto {
     description: 'Filter users by blocked status.',
   })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => parseOptionalBoolean(value))
+  @Transform(({ value, obj, key }: BooleanTransformContext) =>
+    parseOptionalBoolean(obj?.[key] ?? value),
+  )
   @IsBoolean()
   isBlocked?: boolean;
 
