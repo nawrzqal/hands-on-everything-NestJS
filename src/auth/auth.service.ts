@@ -35,6 +35,7 @@ const authUserSelect = {
   firstName: true,
   lastName: true,
   role: true,
+  isVerified: true,
   avatarUrl: true,
   shortBio: true,
 } satisfies Prisma.UserSelect;
@@ -147,6 +148,7 @@ export class AuthService {
           id: user.id,
         },
         data: {
+          isVerified: true,
           refreshToken: this.hashOpaqueToken(tokenPair.refreshToken),
         },
       }),
@@ -164,6 +166,12 @@ export class AuthService {
 
     if (!passwordMatches) {
       throw new UnauthorizedException('Invalid email or password.');
+    }
+
+    if (!user.isVerified) {
+      throw new UnauthorizedException(
+        'Your email is not verified. Please verify your email before logging in.',
+      );
     }
 
     const tokenPair = await this.issueTokenPair({
@@ -465,6 +473,7 @@ export class AuthService {
       firstName: user.firstName,
       lastName: user.lastName,
       role: user.role,
+      isVerified: user.isVerified,
       avatarUrl: user.avatarUrl,
       shortBio: user.shortBio,
     };

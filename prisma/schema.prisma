@@ -36,6 +36,7 @@ model User {
   shortBio  String? @db.VarChar(160)
 
   role           Role    @default(USER)
+  isVerified     Boolean @default(false)
   refreshToken   String?
   sessionVersion Int     @default(0)
 

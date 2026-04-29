@@ -15,6 +15,16 @@ import { UsersModule } from './users/users.module';
 @ApiTags('health')
 @Controller()
 class HealthController {
+  @Get()
+  @ApiOperation({ summary: 'API root probe.' })
+  @ApiOkResponse({
+    description: 'Service is reachable.',
+    type: HealthCheckResponseDto,
+  })
+  getRoot(): HealthCheckResponseDto {
+    return { ok: true };
+  }
+
   @Get('health')
   @ApiOperation({ summary: 'Simple readiness and liveness probe.' })
   @ApiOkResponse({

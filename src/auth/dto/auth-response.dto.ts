@@ -21,6 +21,9 @@ export class AuthenticatedUserResponseDto {
   @ApiProperty({ enum: Role, example: Role.USER })
   role!: Role;
 
+  @ApiProperty({ example: false })
+  isVerified!: boolean;
+
   @ApiPropertyOptional({
     example: 'https://cdn.example.com/avatars/editor.png',
   })

@@ -35,9 +35,11 @@ async function bootstrap() {
     credentials: true,
   });
 
-  setupSwagger(app, configService);
+  const { backendUrl, swaggerUrl } = setupSwagger(app, configService);
 
   await app.listen(port);
+  console.log(`API: ${backendUrl}/api`);
+  console.log(`Swagger UI: ${swaggerUrl}`);
 }
 
 void bootstrap();

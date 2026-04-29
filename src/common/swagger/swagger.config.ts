@@ -2,8 +2,8 @@ import type { INestApplication } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
-export const SWAGGER_DOC_PATH = 'api/docs';
-export const SWAGGER_DOC_JSON_PATH = 'api/docs-json';
+export const SWAGGER_DOC_PATH = 'docs';
+export const SWAGGER_DOC_JSON_PATH = 'docs-json';
 
 interface SwaggerSetupResult {
   backendUrl: string;
@@ -41,6 +41,7 @@ export function setupSwagger(
   );
 
   SwaggerModule.setup(SWAGGER_DOC_PATH, app, document, {
+    useGlobalPrefix: true,
     customSiteTitle: 'CMS API Swagger',
     jsonDocumentUrl: SWAGGER_DOC_JSON_PATH,
     swaggerOptions: {
@@ -53,6 +54,6 @@ export function setupSwagger(
 
   return {
     backendUrl,
-    swaggerUrl: `${backendUrl}/${SWAGGER_DOC_PATH}`,
+    swaggerUrl: `${backendUrl}/api/${SWAGGER_DOC_PATH}`,
   };
 }
