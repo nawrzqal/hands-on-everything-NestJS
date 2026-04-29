@@ -23,6 +23,7 @@ import { ForgotPasswordResetDto } from './dto/forgot-password-reset.dto';
 import { ForgotPasswordVerifyOtpDto } from './dto/forgot-password-verify-otp.dto';
 import { SigninDto } from './dto/signin.dto';
 import { SignupDto } from './dto/signup.dto';
+import { ResendOtpDto } from './dto/resend-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { SuccessMessageResponseDto } from '../common/dto/success-response.dto';
 
@@ -43,6 +44,20 @@ export class AuthController {
   @ApiConflictResponse({ type: ErrorResponseDto, description: 'Email already exists.' })
   async signup(@Body() dto: SignupDto): Promise<SignupResponseDto> {
     return this.authService.signup(dto);
+  }
+
+  @Post('resend-otp')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resend registration OTP for an unverified account.' })
+  @ApiBody({ type: ResendOtpDto })
+  @ApiOkResponse({
+    description: 'New registration OTP was generated.',
+    type: OtpRequestResponseDto,
+  })
+  @ApiBadRequestResponse({ type: ErrorResponseDto, description: 'User is already verified.' })
+  @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'User was not found.' })
+  async resendOtp(@Body() dto: ResendOtpDto): Promise<OtpRequestResponseDto> {
+    return this.authService.resendRegistrationOtp(dto);
   }
 
   @Post('verify-otp')

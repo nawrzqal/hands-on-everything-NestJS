@@ -25,6 +25,7 @@ import type { ForgotPasswordResetDto } from './dto/forgot-password-reset.dto';
 import type { ForgotPasswordVerifyOtpDto } from './dto/forgot-password-verify-otp.dto';
 import type { SigninDto } from './dto/signin.dto';
 import type { SignupDto } from './dto/signup.dto';
+import type { ResendOtpDto } from './dto/resend-otp.dto';
 import type { VerifyOtpDto } from './dto/verify-otp.dto';
 import type { JwtPayload } from './interfaces/jwt-payload.interface';
 
@@ -115,6 +116,52 @@ export class AuthService {
       ok: true,
       message: 'Signup successful. Verify the OTP to activate the account.',
       email,
+      otpExpiresAt,
+    };
+  }
+
+  async resendRegistrationOtp(dto: ResendOtpDto): Promise<OtpRequestResponseDto> {
+    const email = this.normalizeEmail(dto.email);
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { isVerified: true },
+    });
+
+    if (user === null) {
+      throw new NotFoundException('No account found with this email.');
+    }
+
+    if (user.isVerified) {
+      throw new BadRequestException('This account is already verified.');
+    }
+
+    const otp = this.generateOtp();
+    const otpHash = await argon2.hash(otp);
+    const otpExpiresAt = this.computeOtpExpirationDate();
+
+    await this.prisma.$transaction([
+      this.prisma.otpCode.deleteMany({
+        where: {
+          email,
+          purpose: OtpPurpose.REGISTRATION,
+          consumedAt: null,
+        },
+      }),
+      this.prisma.otpCode.create({
+        data: {
+          email,
+          codeHash: otpHash,
+          purpose: OtpPurpose.REGISTRATION,
+          expiresAt: otpExpiresAt,
+        },
+      }),
+    ]);
+
+    this.logger.log(`New registration OTP for ${email}: ${otp}`);
+
+    return {
+      ok: true,
+      message: 'A new registration OTP has been generated.',
       otpExpiresAt,
     };
   }
